@@ -197,8 +197,10 @@ public sealed class Broker
         Send("Connecting",link.Id);
         var now=hardware.Read();
         Validate(now);
-        if (Match(now) is not Device current || Selection.Target(current,now.Links)?.Id!=link.Id ||
-            link.Id==source || link.Ip!=null || link.Gateways.Any(x=>!x.Contains(':'))) throw new Fault(Code.WrongTarget);
+        if (Match(now) is not Device current || Selection.Target(current,now.Links)?.Id!=link.Id || link.Id==source)
+            throw new Fault(Code.WrongTarget);
+        if (link.Ip!=null || link.Gateways.Any(x=>!x.Contains(':')))
+            throw new Fault(Code.StaticIp);
         Mark(Step.SharingSetup);
         tx.Enable(link.Id);
         Mark(Step.Monitor);
@@ -246,7 +248,7 @@ public sealed class Broker
                     new Transaction(new WindowsSharing(),new MachineLedger(),new DeviceSettings()).Restore();
                     return 0;
                 }
-                if (args is not (["--inspect-sharing",_] or ["--lease",_,_,_,_]) ||
+                if (args is not (["--inspect-sharing",_] or ["--diagnose",_] or ["--fix",_,_] or ["--lease",_,_,_,_]) ||
                     !Guid.TryParseExact(args[1],"N",out _)) return (int)Code.Denied;
                 var token=args[1];
                 using var pipe = new NamedPipeClientStream(".","Portlight."+token,PipeDirection.Out,PipeOptions.None,TokenImpersonationLevel.Anonymous);
@@ -258,6 +260,48 @@ public sealed class Broker
                     SendRoles(writer,roles);
                     writer.WriteLine("Inspected");
                     return (int)(roles.Count==0 ? Code.Ok : Code.SharingBusy);
+                }
+                if(args[0]=="--diagnose")
+                {
+                    var diagSharing=new WindowsSharing();
+                    var diagLedger=new MachineLedger();
+                    var diagInv=new Discovery().Read();
+                    var diagRoles=diagSharing.Roles();
+                    var diagJournal=diagLedger.Read();
+                    var issues=Doctor.Diagnose(diagInv,diagRoles,diagJournal,diagSharing.TryInspect,WindowsSharing.ScopeIp);
+                    SendRoles(writer,diagRoles);
+                    foreach(var issue in issues) writer.WriteLine(issue.Wire);
+                    writer.WriteLine("Diagnosed");
+                    return (int)Code.Ok;
+                }
+                if(args[0]=="--fix")
+                {
+                    var issueKey=args[2];
+                    if(!Doctor.IsAllowedFixKey(issueKey)) return (int)Code.Denied;
+                    var fixSharing=new WindowsSharing();
+                    var fixLedger=new MachineLedger();
+                    var fixInv=new Discovery().Read();
+                    var fixRoles=fixSharing.Roles();
+                    var fixJournal=fixLedger.Read();
+                    var currentIssues=Doctor.Diagnose(fixInv,fixRoles,fixJournal,fixSharing.TryInspect,WindowsSharing.ScopeIp);
+                    var match=currentIssues.FirstOrDefault(i=>i.Fixable && i.Key==issueKey) ?? throw new Fault(Code.WrongTarget);
+                    switch(match.Kind)
+                    {
+                        case IssueKind.OrphanJournal:
+                            new Transaction(fixSharing,fixLedger,new DeviceSettings())
+                                .ClearOrphanJournal(id=>fixInv.Find(id)!=null,WindowsSharing.ResetAdapterToBaseline);
+                            break;
+                        case IssueKind.OrphanIcs when match.Adapter is Guid icsId:
+                            fixSharing.Set(icsId,null);
+                            break;
+                        case IssueKind.StaleIp when match.Adapter is Guid ipId:
+                            WindowsSharing.ResetAppleNcmStaleIp(ipId,fixInv.Devices);
+                            break;
+                        default:
+                            return (int)Code.Denied;
+                    }
+                    writer.WriteLine("Fixed");
+                    return (int)Code.Ok;
                 }
                 if(!Guid.TryParse(args[3],out var guid) || args[2].Length!=64 || !args[2].All(char.IsAsciiHexDigit)
                     || args[4] is not ("existing" or "stage" or "switch")) return (int)Code.Denied;
@@ -316,20 +360,33 @@ public sealed class Elevation : ILease
         catch { return Code.Restore; }
     }
     public Task<Code> Share(string device,Guid source,string policy,Action<Notice> update,CancellationToken cancel) =>
-        Exchange(device,source,policy,update,cancel);
+        Exchange(["--lease",device,source.ToString("D"),policy],update,null,cancel);
     public static Task<Code> InspectSharing(Action<Notice> update,CancellationToken cancel) =>
-        Exchange(null,Guid.Empty,"existing",update,cancel);
-    static async Task<Code> Exchange(string? device,Guid source,string policy,Action<Notice> update,CancellationToken cancel)
+        Exchange(["--inspect-sharing"],update,null,cancel);
+    public static Task<Code> Diagnose(Action<Notice> update,Action<Issue> onIssue,CancellationToken cancel) =>
+        Exchange(["--diagnose"],update,onIssue,cancel);
+    public static Task<Code> Fix(string issueKey,CancellationToken cancel) =>
+        Doctor.IsAllowedFixKey(issueKey)
+            ? Exchange(["--fix",issueKey],_=>{},null,cancel)
+            : Task.FromResult(Code.Denied);
+    static async Task<Code> Exchange(string[] command,Action<Notice> update,Action<Issue>? onIssue,CancellationToken cancel)
     {
+        bool expectMarker = command[0] is "--inspect-sharing" or "--diagnose" or "--fix";
         string token=Guid.NewGuid().ToString("N");
         using var server=new NamedPipeServerStream("Portlight."+token,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);
         var connect=server.WaitForConnectionAsync(cancel);
+        var launchArgs=command[0] switch
+        {
+            "--lease"=>new[]{"--lease",token,command[1],command[2],command[3]},
+            "--fix"=>new[]{"--fix",token,command[1]},
+            _=>new[]{command[0],token}
+        };
         Process process;
-        try { process=await Task.Run(()=>device==null?Launch("--inspect-sharing",token):Launch("--lease",token,device,source.ToString("D"),policy)); }
+        try { process=await Task.Run(()=>Launch(launchArgs)); }
         catch(System.ComponentModel.Win32Exception) { return Code.Denied; }
         using(process)
         {
-            bool inspected=false;
+            bool confirmed=false;
             var done=process.WaitForExitAsync();
             try
             {
@@ -341,7 +398,8 @@ public sealed class Elevation : ILease
                     using var reader=new StreamReader(server);
                     while (await reader.ReadLineAsync(cancel).AsTask().WaitAsync(TimeSpan.FromSeconds(120),cancel) is string line)
                     {
-                        if (line=="Inspected") inspected=true;
+                        if (line is "Inspected" or "Diagnosed" or "Fixed") confirmed=true;
+                        else if (onIssue!=null && Issue.Parse(line) is {} issue) onIssue(issue);
                         else if (Notice.Parse(line) is {} notice) update(notice);
                     }
                 }
@@ -350,7 +408,7 @@ public sealed class Elevation : ILease
             finally { server.Dispose(); }
             try { await done.WaitAsync(TimeSpan.FromSeconds(40)); }
             catch(TimeoutException) { return Code.Restore; }
-            if(device==null && process.ExitCode==0 && !inspected) return Code.WorkerLost;
+            if(expectMarker && process.ExitCode==0 && !confirmed) return Code.WorkerLost;
             return Enum.IsDefined((Code)process.ExitCode)?(Code)process.ExitCode:Code.WorkerLost;
         }
     }

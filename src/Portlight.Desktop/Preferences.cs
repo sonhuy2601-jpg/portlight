@@ -109,7 +109,7 @@ public partial class Shell
     }
     void About()
     {
-        Body.Children.Add(PanelBox(Stack(Dock(Stack(CardTitle("Portlight 0.9.3"),Hint("Windows desktop preview   •   MIT license")),Chip("Preview"),Inset(Tile("\uE71B"),M(right:14))),
+        Body.Children.Add(PanelBox(Stack(Dock(Stack(CardTitle("Portlight 0.9.5"),Hint("Windows desktop preview   •   MIT license")),Chip("Preview"),Inset(Tile("\uE71B"),M(right:14))),
             Line(),Text("Portlight shares a Windows IPv4 route with one compatible Apple USB Ethernet interface. Device and OS compatibility depend on the USB configuration and the installed drivers."),
             Field("Runtime",System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription),
             Field("Windows",Environment.OSVersion.Version.ToString()+"   ·   "+System.Runtime.InteropServices.RuntimeInformation.OSArchitecture),

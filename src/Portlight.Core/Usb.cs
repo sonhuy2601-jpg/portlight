@@ -131,7 +131,8 @@ public static class AppleMode
     public static void Activate(IControl pipe, Action? beforeSwitch=null)
     {
         var mode = pipe.VendorIn(0x45, 0, 4, 1000);
-        if (mode is not [3,3,3,0]) throw new Fault(Code.UnknownMode);
+        if (mode is not ([3,3,3,0] or [4,4,3,4]))
+            throw new Fault(Code.UnknownMode, mode.Length == 4 ? BinaryPrimitives.ReadInt32BigEndian(mode) : null);
         beforeSwitch?.Invoke();
         if (pipe.VendorIn(0x52, 3, 1, 2000) is not [0]) throw new Fault(Code.Rejected);
     }

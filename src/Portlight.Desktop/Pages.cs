@@ -173,7 +173,7 @@ public partial class Shell
             Field("USB device",Selected==null?"Not selected":Selected.Started?"Started":"Not started"),
             Field("NCM link",Target?.Name??"Unavailable"),
             Field("Private IPv4",Target?.Ip?.ToString()??"Not configured"),
-            Field("DHCP",session.Target==null?"Inactive":peer==null?"No reachable peer yet · lease unconfirmed":"Peer "+peer+" reachable · lease unconfirmed"),
+            Field("DHCP",session.Target==null?"Inactive":peer==null?"No active peer yet · lease unconfirmed":"Peer "+peer+" active · lease unconfirmed"),
             Field("Source route",Source?.Routed==true?"Available":"No IPv4 default route"),
             Field("Gateway response",Result(p?.Gateway)),Field("Source DNS",Result(p?.Dns)),Field("Source HTTPS",Result(p?.Https)),
             Field("Device internet",session.Verified?.ToLocalTime().ToString("T")??"Unverified · run a device test"),
@@ -191,6 +191,7 @@ public partial class Shell
         test.IsEnabled=!probing && Source!=null;
         var deviceTest=ActionButton(phone==null?"Test device":"Cancel test",BeginTest);
         deviceTest.IsEnabled=session.State==Phase.Sharing;
+        Body.Children.Add(DoctorPanel());
         Body.Children.Add(PanelBox(Stack(Dock(CardTitle("Connectivity tests"),Row(test,Inset(deviceTest,M(left:8)))),
             Hint("Source tests use the adapter’s DNS resolver, gateway and Microsoft HTTPS. Device tests require active sharing and Safari."),
             phoneMessage==null?new TextBlock {Visibility=Visibility.Collapsed}:Inset(Text(phoneMessage,15,"Accent",true),M(top:12)))));

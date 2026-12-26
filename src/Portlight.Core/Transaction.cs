@@ -160,6 +160,23 @@ public sealed class Transaction(ISharing sharing, ILedger ledger, IUsbSettings u
             throw new Fault(Code.Verify);
     }
 
+    public bool CanClearOrphanJournal(Func<Guid, bool> targetPresent) =>
+        ledger.Read() is { Version: 1, Sharing.Count: 0, ArmedIndex: null, Changes: null } j &&
+        j.Target != Guid.Empty &&
+        sharing.Roles().Count == 0 &&
+        !targetPresent(j.Target);
+
+    public void ClearOrphanJournal(Func<Guid, bool> targetPresent, Action<Guid, Baseline> resetBaseline)
+    {
+        var j = ledger.Read() ?? throw new Fault(Code.Restore);
+        if (j.Version != 1 || j.Sharing.Count != 0 || j.ArmedIndex != null || j.Changes != null ||
+            j.Target == Guid.Empty || sharing.Roles().Count != 0 || targetPresent(j.Target))
+            throw new Fault(Code.Restore);
+        if (j.PrivateIntent && j.Network != null) resetBaseline(j.Target, j.Network);
+        ledger.Clear();
+        if (ledger.Read() != null) throw new Fault(Code.Restore);
+    }
+
     public void Restore()
     {
         var j = ledger.Read();

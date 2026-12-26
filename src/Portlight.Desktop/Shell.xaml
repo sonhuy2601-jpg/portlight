@@ -70,7 +70,7 @@
       <Ellipse Width="8" Height="8" Name="ServiceDot" Fill="{DynamicResource Green}" Margin="2,2,9,0"/>
       <TextBlock Name="ServiceState" FontSize="13" FontWeight="SemiBold" Text="Listening for devices"/>
      </StackPanel>
-     <TextBlock Margin="19,5,0,0" Foreground="{DynamicResource Muted}" FontSize="12" Text="v0.9.3   •   Preview"/>
+     <TextBlock Margin="19,5,0,0" Foreground="{DynamicResource Muted}" FontSize="12" Text="v0.9.5   •   Preview"/>
     </StackPanel>
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Navigation"/></ScrollViewer>
    </DockPanel>

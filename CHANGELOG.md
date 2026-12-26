@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.5 · Auto-diagnose & repair
+
+* Added read-only **Auto-diagnose & repair** (`Diagnostics → Scan for issues`) and strictly allowlisted elevated fixes (`--diagnose` / `--fix`) for the three real-world recovery bugs: stale hidden `IPAddress` on Apple NCM adapters while `EnableDHCP = 1`, orphaned private ICS flags (`Role = 1` with no active `Role = 0` source), and stuck recovery journals when ICS is idle and the target adapter is absent.
+* Never modifies non-Apple network adapters, never silently disables an active `Role = 0` ICS share / Mobile Hotspot, and never changes USB kernel drivers or filters.
+* Report `StaticIp` instead of generic `WrongTarget` when the NCM adapter already has an IPv4 address/gateway at verification time.
+* Recognize `Probe`, `Delay`, and `Stale` neighbor states alongside `Reachable` in `Network.Peer()` so active USB links no longer falsely report no peer.
+* Format `UnknownMode` 4-byte replies as `a:b:c:d` alongside hex in session history.
+* Added 4 new unit test groups (`64/64` total checks).
+
+## 0.9.4 · Support initial USB mode 4:4:3:4
+
+* Accept the live-observed `GET_MODE` (`0x45`) initial response `4:4:3:4` in addition to `3:3:3:0` before sending `SET_MODE 3` (`0x52`).
+* Include the raw 4-byte `GET_MODE` reply as a hex code (`NativeError`) when `UnknownMode` is raised so future unexpected replies are directly visible in session history.
+
 ## 0.9.3 · Apple WinUSB filter transport
 
 * Support Apple's stock `AppleUsbFilter.dll` (`WUDFRd` upper filter on `AppleUsbMux`) and legacy `USBAAPL` control path (`\MUX1` + `IOCTL 0x002200A0`) when raw `WinUSB` returns `ERROR_NOT_SUPPORTED` (`0x00000032`).

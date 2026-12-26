@@ -11,8 +11,89 @@ namespace Portlight.Desktop;
 public partial class Shell
 {
     bool checkingSharing;
+    bool diagnosing;
+    bool fixing;
+    bool diagnosed;
     Code? sharingCheck;
+    string? doctorStatus;
     readonly Dictionary<Guid,int> checkedRoles=[];
+    readonly List<Issue> detectedIssues=[];
+
+    Border DoctorPanel()
+    {
+        var scan=ActionButton(diagnosing?"Scanning…":"Scan for issues",RunDiagnose,true);
+        scan.IsEnabled=!session.Busy && !diagnosing && !fixing;
+        var box=Stack(Dock(Inset(CardTitle("Auto-diagnose & repair"),M(right:10)),scan),
+            Hint("Runs a read-only scan for stale iPhone USB IP entries, orphaned ICS flags and stuck journals. Each fix requires confirmation."));
+        if(doctorStatus!=null) box.Children.Add(Inset(Text(doctorStatus,13,"Accent",true),M(top:10)));
+        if(diagnosed && detectedIssues.Count==0)
+            box.Children.Add(Inset(Hint("No fixable issues found."),M(top:10)));
+        foreach(var issue in detectedIssues)
+        {
+            var row=Stack(Text(issue.Detail,13.5,"Ink"));
+            if(issue.Fixable)
+            {
+                var fix=ActionButton(fixing?"Fixing…":"Fix",()=>RunFix(issue));
+                fix.IsEnabled=!session.Busy && !diagnosing && !fixing;
+                box.Children.Add(Inset(Dock(Inset(row,M(right:12)),fix),M(top:12)));
+            }
+            else
+            {
+                box.Children.Add(Inset(row,M(top:12)));
+            }
+        }
+        return PanelBox(box,17);
+    }
+
+    async void RunDiagnose()
+    {
+        if(session.Busy || diagnosing || fixing || closing) return;
+        diagnosing=true; doctorStatus=null; detectedIssues.Clear();
+        Draw();
+        try
+        {
+            var code=await Elevation.Diagnose(n=>{
+                if(n.Shared is Guid id && n.Role is int role) checkedRoles[id]=role;
+            },detectedIssues.Add,lifetime.Token);
+            diagnosed=code==Code.Ok;
+            doctorStatus=code==Code.Ok
+                ?(detectedIssues.Count==0?"Scan complete · no issues found.":$"Scan complete · {detectedIssues.Count} item(s) found.")
+                :Fault.Describe(code);
+        }
+        catch { doctorStatus=Fault.Describe(Code.WorkerLost); }
+        finally
+        {
+            diagnosing=false;
+            if(!closing) Draw();
+        }
+    }
+
+    async void RunFix(Issue issue)
+    {
+        if(!issue.Fixable || session.Busy || diagnosing || fixing || closing) return;
+        if(!Ask($"Apply this repair?\n\n{issue.Detail}\n\nNon-Apple adapters and active Mobile Hotspot shares are never modified.")) return;
+        fixing=true;
+        Draw();
+        try
+        {
+            var code=await Elevation.Fix(issue.Key,lifetime.Token);
+            if(code==Code.Ok)
+            {
+                doctorStatus="Repair applied. Rescanning…";
+                await Refresh();
+                fixing=false;
+                RunDiagnose();
+                return;
+            }
+            doctorStatus=Fault.Describe(code);
+        }
+        catch { doctorStatus=Fault.Describe(Code.WorkerLost); }
+        finally
+        {
+            fixing=false;
+            if(!closing) Draw();
+        }
+    }
 
     Border SharingPanel()
     {

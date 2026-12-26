@@ -67,6 +67,8 @@ internal static class Checks
             Check("Protocol request sequence and initial guard",()=>{
                 using var p=new Pipe([3,3,3,0],[0]);AppleMode.Activate(p);
                 Assert(p.calls.SequenceEqual(new[]{"69:0:4:1000","82:3:1:2000"}));
+                using var p2=new Pipe([4,4,3,4],[0]);AppleMode.Activate(p2);
+                Assert(p2.calls.SequenceEqual(new[]{"69:0:4:1000","82:3:1:2000"}));
             });
             Check("Apple MUX1 path normalization and 0x002200A0 framing",()=>{
                 Assert(AppleMode.MuxPath(@"\\?\usb#test#{guid}")==@"\\?\usb#test#{guid}\MUX1");
@@ -81,7 +83,12 @@ internal static class Checks
                 FaultIs(Code.ModeRead,()=>AppleMode.MuxControlReply(0x45,4,getBuf,11));
                 FaultIs(Code.ModeWrite,()=>AppleMode.MuxControlReply(0x52,1,setBuf,8));
             });
-            Check("Unknown mode never sends switch",()=>{using var p=new Pipe([8,3,3,0],[0]);FaultIs(Code.UnknownMode,()=>AppleMode.Activate(p));Assert(p.calls.Count==1);});
+            Check("Unknown mode never sends switch",()=>{
+                using var p=new Pipe([8,3,3,0],[0]);
+                try { AppleMode.Activate(p); throw new Exception("Expected Fault"); }
+                catch(Fault f) { Assert(f.Code==Code.UnknownMode && f.NativeError==0x08030300); }
+                Assert(p.calls.Count==1);
+            });
             Check("Device rejects transition",()=>FaultIs(Code.Rejected,()=>AppleMode.Activate(new Pipe([3,3,3,0],[1]))));
             var map=new Dictionary<Guid,Probe>();
             var times=new Dictionary<Guid,DateTimeOffset>();
@@ -161,9 +168,49 @@ internal static class Checks
                 coordinator.Confirm();coordinator.Stop();run.GetAwaiter().GetResult();
                 Assert(states.SequenceEqual(new[]{Phase.Initializing,Phase.Connecting,Phase.Sharing,Phase.Connected,Phase.Stopping,Phase.Disconnected}));
             });
+            DoctorChecks();
             Console.WriteLine($"{pass} checks passed");
         }
         finally { Directory.Delete(root,true); }
+    }
+
+    static void DoctorChecks()
+    {
+        var inv=new Inventory([Phone(Good)],[wired,ncm]);
+        Check("Doctor detects stale RegIP on Apple NCM only",()=>{
+            var issues=Doctor.Diagnose(inv,new Dictionary<Guid,int>(),null,
+                id=>id==target?new(true,["192.168.137.1"],[],""):new(true,["192.168.137.1"],[],""),"192.168.137.1");
+            Assert(issues.Length==1 && issues[0].Kind==IssueKind.StaleIp && issues[0].Adapter==target && issues[0].Fixable);
+        });
+        Check("Doctor detects orphan private ICS but protects active public share",()=>{
+            var orphan=Doctor.Diagnose(inv,new Dictionary<Guid,int>{[target]=1},null,_=>null,"192.168.137.1");
+            Assert(orphan.Length==1 && orphan[0].Kind==IssueKind.OrphanIcs && orphan[0].Adapter==target && orphan[0].Fixable);
+            var active=Doctor.Diagnose(inv,new Dictionary<Guid,int>{[source]=0,[target]=1},null,_=>null,"192.168.137.1");
+            Assert(active.Length==0);
+        });
+        Check("Doctor detects orphan journal and ClearOrphanJournal guards preconditions",()=>{
+            var m=new Machine();
+            var j=new Journal(1,DateTimeOffset.UtcNow,m.Device,new(),source,other,new(true,[],[],""),new("192.168.137.1",24),null,true,true,null);
+            m.Commit(j);
+            var issues=Doctor.Diagnose(inv,new Dictionary<Guid,int>(),m.Read(),_=>null,"192.168.137.1");
+            Assert(issues.Length==1 && issues[0].Kind==IssueKind.OrphanJournal && issues[0].Fixable);
+            // Must refuse when target is present or ICS is active.
+            FaultIs(Code.Restore,()=>m.Tx().ClearOrphanJournal(_=>true,(_,_)=>{}));
+            m.roles[source]=0;
+            FaultIs(Code.Restore,()=>m.Tx().ClearOrphanJournal(_=>false,(_,_)=>{}));
+            m.roles.Clear();
+            bool reset=false;
+            m.Tx().ClearOrphanJournal(_=>false,(id,b)=>{Assert(id==other && b.Dhcp);reset=true;});
+            Assert(reset && m.Read()==null);
+        });
+        Check("Issue wire serialization, allowlist, UnknownMode formatting and neighbor states",()=>{
+            var item=new Issue(IssueKind.StaleIp,target,true,"Stale IP (192.168.137.1) on Ethernet 2.");
+            Assert(Issue.Parse(item.Wire)==item);
+            Assert(Issue.Parse("Issue StaleIp bad 1 text")==null);
+            Assert(Doctor.IsAllowedFixKey("orphan-journal") && Doctor.IsAllowedFixKey(item.Key) && !Doctor.IsAllowedFixKey("rm -rf"));
+            Assert(Session.Describe(Code.UnknownMode,Step.GetMode,0x04040304).Contains("4:4:3:4"));
+            Assert(Network.IsActiveNeighborState(4) && Network.IsActiveNeighborState(5) && !Network.IsActiveNeighborState(0) && !Network.IsActiveNeighborState(6));
+        });
     }
 
     static void UsbRecovery()

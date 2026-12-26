@@ -16,7 +16,9 @@ public record Session(DateTimeOffset Start,string Device,string Source,long Rx=0
     public string Outcome => Describe(Reason??Code.Unknown,LastStep,NativeError);
     public static string Describe(Code code, Step? step,int? native) =>
         code is Code.Cancelled or Code.Ok ? Fault.Describe(code) :
-        $"{step?.ToString()??"Session"} / {code}"+(native.HasValue?$" (0x{native:X8})":"")+" · "+Fault.Describe(code);
+        $"{step?.ToString()??"Session"} / {code}"+
+        (native.HasValue ? (code==Code.UnknownMode ? $" ({Doctor.FormatMode(native.Value)} / 0x{native:X8})" : $" (0x{native:X8})") : "")+
+        " · "+Fault.Describe(code);
     public TimeSpan Duration => (End ?? DateTimeOffset.UtcNow)-Start;
 }
 

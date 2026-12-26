@@ -173,14 +173,57 @@ public sealed class WindowsSharing : ISharing
         return scope;
     }
 
-    public Baseline Inspect(Guid id)
+    public static string? ScopeIp =>
+        Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters","ScopeAddress",null) as string;
+
+    public Baseline? TryInspect(Guid id)
     {
-        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\" + id.ToString("B"))
-            ?? throw new Fault(Code.Restore);
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\" + id.ToString("B"));
+        if (key == null) return null;
         string[] Static(string name) => Cm.Values(key,name).Where(x=>x.Length>0 && x!="0.0.0.0").ToArray();
         return new(key.GetValue("EnableDHCP") is 1,Static("IPAddress"),Static("DefaultGateway"),
             (string?)key.GetValue("NameServer") ?? "");
     }
+
+    public static void ResetAdapterToBaseline(Guid id, Baseline baseline)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\" + id.ToString("B"), true);
+        if (key == null) return;
+        key.SetValue("IPAddress", baseline.Addresses, RegistryValueKind.MultiString);
+        key.SetValue("SubnetMask", baseline.Addresses.Length == 0 ? [] : Cm.Values(key, "SubnetMask"), RegistryValueKind.MultiString);
+        key.SetValue("DefaultGateway", baseline.Gateways, RegistryValueKind.MultiString);
+        key.SetValue("EnableDHCP", baseline.Dhcp ? 1 : 0, RegistryValueKind.DWord);
+        key.Flush();
+    }
+
+    public static void ResetAppleNcmStaleIp(Guid id, Device[] devices, bool clearDns = false)
+    {
+        // Hard safety guard: only ever modify a verified Apple CDC-NCM child adapter.
+        if (!devices.Any(d => d.Children.Any(c => c.NcmId && c.NetworkId == id)))
+            throw new Fault(Code.WrongTarget);
+        using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\" + id.ToString("B"), true)
+            ?? throw new Fault(Code.Restore))
+        {
+            key.SetValue("IPAddress", Array.Empty<string>(), RegistryValueKind.MultiString);
+            key.SetValue("SubnetMask", Array.Empty<string>(), RegistryValueKind.MultiString);
+            key.SetValue("DefaultGateway", Array.Empty<string>(), RegistryValueKind.MultiString);
+            if (clearDns) key.SetValue("NameServer", "", RegistryValueKind.String);
+            key.SetValue("EnableDHCP", 1, RegistryValueKind.DWord);
+            key.Flush();
+        }
+        var link = Network.Read().SingleOrDefault(l => l.Id == id);
+        if (link is { Index: > 0 })
+        {
+            using var process = Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory,"netsh.exe"))
+            {
+                UseShellExecute=false,CreateNoWindow=true,
+                ArgumentList={"interface","ipv4","set","address","name="+link.Index,"source=dhcp"}
+            });
+            process?.WaitForExit(10000);
+        }
+    }
+
+    public Baseline Inspect(Guid id) => TryInspect(id) ?? throw new Fault(Code.Restore);
     public void RestoreIp(Guid id, Baseline before, Address scope)
     {
         bool Matches(Baseline b) => b.Dhcp == before.Dhcp && b.Addresses.SequenceEqual(before.Addresses)

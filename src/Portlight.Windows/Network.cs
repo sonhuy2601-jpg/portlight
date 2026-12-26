@@ -44,21 +44,27 @@ public static class Network
         finally { Marshal.FreeHGlobal(p); }
     }
 
+    public static bool IsActiveNeighborState(int state) => state is 2 or 3 or 4 or 5;
+
     public static string? Peer(Link link)
     {
         if (link.Ip == null || GetIpNetTable2(2,out nint p) != 0) return null;
         try
         {
+            string? fallback = null;
             for (int i=0;i<Marshal.ReadInt32(p);i++)
             {
                 nint row = p + 8 + 88*i; // MIB_IPNET_ROW2, AF_INET, x64 and ARM64
-                if (Marshal.ReadInt32(row,28)!=link.Index || Marshal.ReadInt32(row,76)!=5 || Marshal.ReadInt32(row,72)!=6) continue;
+                int state = Marshal.ReadInt32(row,76);
+                if (Marshal.ReadInt32(row,28)!=link.Index || !IsActiveNeighborState(state) || Marshal.ReadInt32(row,72)!=6) continue;
                 string ip = new IPAddress((uint)Marshal.ReadInt32(row,4)).ToString();
-                if (ip != link.Ip.Ip && link.Ip.Overlaps(new(ip,32))) return ip;
+                if (ip == link.Ip.Ip || !link.Ip.Overlaps(new(ip,32))) continue;
+                if (state == 5) return ip;
+                fallback ??= ip;
             }
+            return fallback;
         }
         finally { FreeMibTable(p); }
-        return null;
     }
 
     public static Link[] Read()
