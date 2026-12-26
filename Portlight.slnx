@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Portlight.Core/Portlight.Core.csproj" />
+    <Project Path="src/Portlight.Desktop/Portlight.Desktop.csproj" />
+    <Project Path="src/Portlight.Windows/Portlight.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Portlight.Tests/Portlight.Tests.csproj" />
+  </Folder>
+</Solution>

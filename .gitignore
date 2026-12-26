@@ -1,0 +1,10 @@
+# build and local artifacts
+.work/
+**/bin/
+**/obj/
+release/
+.vs/
+*.user
+legacy/
+libusb-win32/
+__pycache__/

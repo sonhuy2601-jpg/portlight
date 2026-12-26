@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Portlight.ico</ApplicationIcon>
+    <AssemblyName>Portlight</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms;System.Drawing"/>
+    <Using Include="System.IO"/>
+    <ProjectReference Include="../Portlight.Windows/Portlight.Windows.csproj"/>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,59 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <?if $(var.Smoke) = "yes" ?>
+    <?define Name = "Portlight Packaging Test" ?>
+    <?define Scope = "perUser" ?>
+    <?define Code = "5B648B2F-25D1-4265-8EF0-7FD58A4C3337" ?>
+  <?else?>
+    <?define Name = "Portlight" ?>
+    <?define Scope = "perMachine" ?>
+    <?define Code = "5F96E3D6-002A-4A23-AE47-6B4FC8BEFD0A" ?>
+  <?endif?>
+  <Package Name="$(var.Name)" Manufacturer="Portlight Project" Version="0.9.3" Scope="$(var.Scope)" UpgradeCode="$(var.Code)">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Portlight is installed." Schedule="afterInstallInitialize"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip"/>
+    <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="Portlight requires 64-bit Windows 10 or 11."/>
+    <Icon Id="ProductIcon" SourceFile="../src/Portlight.Desktop/Portlight.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon"/>
+    <ui:WixUI Id="WixUI_FeatureTree"/>
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf"/>
+    <?if $(var.Smoke) = "yes" ?>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="Portlight-Verify-5B648B2F"/>
+    </StandardDirectory>
+    <?else?>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Portlight"/>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <Property Id="EXISTINGSTARTUP">
+      <RegistrySearch Id="DetectStartup" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Portlight_7200BA70_17FE_41B3_95CD_B0D8BCC873C5" Type="raw" Bitness="always64"/>
+    </Property>
+    <Component Id="Startup" Directory="INSTALLFOLDER" Guid="7200BA70-17FE-41B3-95CD-B0D8BCC873C5" Condition="NOT EXISTINGSTARTUP OR Installed">
+      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Portlight_7200BA70_17FE_41B3_95CD_B0D8BCC873C5" Type="string" Value="&quot;[INSTALLFOLDER]Portlight.exe&quot;" KeyPath="yes"/>
+    </Component>
+    <CustomAction Id="Cleanup" FileRef="Application" ExeCommand="--uninstall" Execute="deferred" Return="check" Impersonate="no"/>
+    <InstallExecuteSequence>
+      <Custom Action="Cleanup" Before="RemoveFiles" Condition="Installed AND REMOVE~=&quot;ALL&quot;"/>
+    </InstallExecuteSequence>
+    <?endif?>
+    <Component Id="Program" Directory="INSTALLFOLDER" Guid="*">
+      <File Id="Application" Source="$(var.Payload)\Portlight.exe" KeyPath="yes">
+        <?if $(var.Smoke) != "yes" ?>
+        <Shortcut Id="PortlightStart" Directory="ProgramMenuFolder" Name="Portlight" WorkingDirectory="INSTALLFOLDER" Advertise="yes"/>
+        <?endif?>
+      </File>
+    </Component>
+    <?if $(var.Smoke) != "yes" ?>
+    <Feature Id="LaunchAtLogin" Title="Start at sign-in" Description="Open Portlight at sign-in for every user of this computer." Level="200">
+      <ComponentRef Id="Startup"/>
+    </Feature>
+    <?endif?>
+    <Feature Id="Complete" Title="Portlight" Level="1" AllowAbsent="no" Description="USB Internet Sharing preview and private .NET desktop runtime.">
+      <ComponentRef Id="Program"/>
+      <Files Include="$(var.Payload)\**" Directory="INSTALLFOLDER">
+        <Exclude Files="$(var.Payload)\Portlight.exe"/>
+        <Exclude Files="$(var.Payload)\**\*.pdb"/>
+      </Files>
+    </Feature>
+  </Package>
+</Wix>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><UseWPF>true</UseWPF></PropertyGroup>
+  <ItemGroup><Using Include="System.IO"/><ProjectReference Include="../../src/Portlight.Desktop/Portlight.Desktop.csproj"/></ItemGroup>
+</Project>
+
+

@@ -1,0 +1,7 @@
+# Portlight 0.9.1 · Sharing conflict diagnostics
+
+When Windows already shares another adapter, the worker returns SharingBusy before USB activation. The source in history is the requested source, which can differ from the active Windows share. Check sharing is a separate elevated read-only path. It never initiates USB activation or disables a network share. Local display uses public/private GUIDs to look up adapter names. An unresolvable adapter is marked unavailable. The report contains no role GUIDs.
+
+The worker reports the last operation and numeric USB or COM errors when available. For WinUSB, control transfers now rely on the [documented control pipe default](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-functions-for-pipe-policy-modification). The Windows hotspot shortcut follows [Microsoft's Settings URI reference](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings). The [Windows hotspot guide](https://support.microsoft.com/en-us/windows/experience/connectivity-networking/use-your-windows-device-as-a-mobile-hotspot) describes the network-sharing feature.
+
+Rebuild this update on Windows with ./build.ps1 -Architectures x64 -Destination 'release\0.9.1'. The executable test harness now has 47 checks. Use --conflict-ui to render 16 pages with an isolated history fixture and no elevation. The elevated inspector and an actual iPhone internet session still need a physical trial on the affected computer. The binaries are unsigned previews.

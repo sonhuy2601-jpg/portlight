@@ -1,0 +1,9 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>Portlight-$(InstallerPlatform)</OutputName>
+    <SuppressValidation Condition="'$(Smoke)' == 'yes'">true</SuppressValidation>
+    <DefineConstants>Payload=$(Payload);Arch=$(InstallerPlatform);Smoke=$(Smoke)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup><PackageReference Include="WixToolset.UI.wixext" Version="5.0.2"/></ItemGroup>
+</Project>
+
