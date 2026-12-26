@@ -227,6 +227,19 @@ public sealed class Broker
         }
     }
 
+    static void SafeRestore(Transaction tx, WindowsSharing sharing, Discovery hardware)
+    {
+        try { tx.Restore(); }
+        catch (Fault f) when (f.Code == Code.Restore)
+        {
+            var inv = hardware.Read();
+            if (tx.CanClearOrphanJournal(id => inv.Find(id) != null))
+                tx.ClearOrphanJournal(id => inv.Find(id) != null, WindowsSharing.ResetAdapterToBaseline);
+            else
+                throw;
+        }
+    }
+
     public static int Run(string[] args)
     {
         try
@@ -245,7 +258,9 @@ public sealed class Broker
             {
                 if (args is ["--restore"] or ["--uninstall"])
                 {
-                    new Transaction(new WindowsSharing(),new MachineLedger(),new DeviceSettings()).Restore();
+                    var s = new WindowsSharing();
+                    var tx = new Transaction(s,new MachineLedger(),new DeviceSettings());
+                    SafeRestore(tx,s,new Discovery());
                     return 0;
                 }
                 if (args is not (["--inspect-sharing",_] or ["--diagnose",_] or ["--fix",_,_] or ["--lease",_,_,_,_]) ||
@@ -322,7 +337,7 @@ public sealed class Broker
                 catch (IOException) { return (int)Code.JournalIo; }
                 finally
                 {
-                    try { broker.tx.Restore(); }
+                    try { SafeRestore(broker.tx,broker.sharing,broker.hardware); }
                     catch { throw new Fault(Code.Restore); }
                 }
                 return 0;

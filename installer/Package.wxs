@@ -8,7 +8,7 @@
     <?define Scope = "perMachine" ?>
     <?define Code = "5F96E3D6-002A-4A23-AE47-6B4FC8BEFD0A" ?>
   <?endif?>
-  <Package Name="$(var.Name)" Manufacturer="Portlight Project" Version="0.9.5" Scope="$(var.Scope)" UpgradeCode="$(var.Code)">
+  <Package Name="$(var.Name)" Manufacturer="Portlight Project" Version="0.9.6" Scope="$(var.Scope)" UpgradeCode="$(var.Code)">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Portlight is installed." Schedule="afterInstallInitialize"/>
     <MediaTemplate EmbedCab="yes" CompressionLevel="mszip"/>
     <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="Portlight requires 64-bit Windows 10 or 11."/>

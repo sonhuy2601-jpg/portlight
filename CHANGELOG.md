@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.6 · Automatic unplug recovery
+
+* Automatically fall back to `ClearOrphanJournal` during session teardown (`finally`) and `--restore` when `Restore()` encounters `Code.Restore` solely because the USB target adapter disappeared after unplugging while ICS is already idle and no USB driver edits remain.
+* Prevents stuck `Recovery pending` banners on clean cable unplugs without weakening any recovery guard.
+
 ## 0.9.5 · Auto-diagnose & repair
 
 * Added read-only **Auto-diagnose & repair** (`Diagnostics → Scan for issues`) and strictly allowlisted elevated fixes (`--diagnose` / `--fix`) for the three real-world recovery bugs: stale hidden `IPAddress` on Apple NCM adapters while `EnableDHCP = 1`, orphaned private ICS flags (`Role = 1` with no active `Role = 0` source), and stuck recovery journals when ICS is idle and the target adapter is absent.
